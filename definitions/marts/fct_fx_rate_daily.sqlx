@@ -1,0 +1,88 @@
+config {
+  type: "incremental",
+  schema: "marts",
+  description: "Daily SEK exchange rate per currency with the change since the previous bank day. Grain: one row per currency per bank day. Rates: Source: Sveriges Riksbank. Changes: own calculations.",
+
+  // Incremental + uniqueKey => Dataform runs a MERGE: rows whose (rate_date, currency_code)
+  // already exist are updated, new ones are inserted. Re-processing a day can't duplicate it.
+  uniqueKey: ["rate_date", "currency_code"],
+
+  bigquery: {
+    // A query for a date range only scans those days' partitions, and filtering by currency
+    // reads fewer blocks inside each partition: BigQuery bills by bytes scanned.
+    partitionBy: "rate_date",
+    clusterBy: ["currency_code"]
+  },
+
+  // Don't build the fact table from staging data that failed its own checks.
+  dependOnDependencyAssertions: true,
+
+  columns: {
+    rate_date: "Date of the rate (a Swedish bank day).",
+    currency_code: "ISO 4217 code; joins to dim_currency.currency_code.",
+    series_id: "Riksbank series id.",
+    sek_per_unit: "SEK per 1 unit of the currency.",
+    units_per_sek: "Units of the currency per 1 SEK (inverse rate).",
+    prev_rate_date: "Previous bank day with a rate for this currency.",
+    prev_sek_per_unit: "Rate on the previous bank day.",
+    pct_change_1d: "Change in % since the previous bank day.",
+    updated_at: "When this row was last written by Dataform."
+  },
+
+  assertions: {
+    uniqueKey: ["rate_date", "currency_code"],
+    nonNull: ["rate_date", "currency_code", "series_id", "sek_per_unit"],
+    rowConditions: [
+      "sek_per_unit > 0",
+      "prev_rate_date IS NULL OR prev_rate_date < rate_date"
+    ]
+  }
+}
+
+pre_operations {
+  -- Which days to (re)build in this run.
+  -- First run (table doesn't exist yet): everything.
+  -- Later runs: the last N days before the newest date already in the table, not only "new"
+  -- days. During Airflow catch-up several days load in parallel, so a day can arrive in raw
+  -- after a later day was already merged here; the lookback window picks such late rows up on
+  -- the next run. (A late row older than the window needs a full refresh.)
+  DECLARE lookback_start DATE DEFAULT (
+    ${when(incremental(),
+      `SELECT COALESCE(
+         DATE_SUB(MAX(rate_date), INTERVAL ${dataform.projectConfig.vars.incrementalLookbackDays} DAY),
+         DATE '1900-01-01')
+       FROM ${self()}`,
+      `SELECT DATE '1900-01-01'`
+    )}
+  );
+}
+
+WITH rates AS (
+  SELECT rate_date, currency_code, series_id, sek_per_unit
+  FROM ${ref("stg_fx_rates")}
+  -- Read 14 days more than we write, so LAG() below still finds the previous bank day for
+  -- the first day of the window (the longest gap between Swedish bank days is ~5 days).
+  WHERE rate_date >= DATE_SUB(lookback_start, INTERVAL 14 DAY)
+),
+
+with_previous AS (
+  SELECT
+    *,
+    LAG(rate_date) OVER by_currency AS prev_rate_date,
+    LAG(sek_per_unit) OVER by_currency AS prev_sek_per_unit
+  FROM rates
+  WINDOW by_currency AS (PARTITION BY currency_code ORDER BY rate_date)
+)
+
+SELECT
+  rate_date,
+  currency_code,
+  series_id,
+  sek_per_unit,
+  ROUND(SAFE_DIVIDE(1, sek_per_unit), 6) AS units_per_sek,
+  prev_rate_date,
+  prev_sek_per_unit,
+  ROUND(SAFE_DIVIDE(sek_per_unit - prev_sek_per_unit, prev_sek_per_unit) * 100, 4) AS pct_change_1d,
+  CURRENT_TIMESTAMP() AS updated_at
+FROM with_previous
+WHERE rate_date >= lookback_start

@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored), then: terraform init -backend-config=backend.hcl
+# `terraform output -raw backend_config` in infra/bootstrap prints exactly these lines.
+bucket = "your-project-id-tfstate"
+prefix = "sek-fx-warehouse/main"

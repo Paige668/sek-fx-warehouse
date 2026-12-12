@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Terraform: state, plans, provider binaries and local settings never go to Git.
+# (.terraform.lock.hcl IS committed: it pins the exact provider versions.)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.tfvars
+!*.tfvars.example
+backend.hcl
+
+# Airflow (local Docker)
+airflow/.env
+airflow/logs/
+airflow/config/*
+!airflow/config/.gitkeep
+
+# Dataform / Node
+node_modules/
+.df-credentials.json
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,18 @@
+config {
+  type: "assertion",
+  description: "Every bank day in the fact table has exactly one row per currency in dim_currency. Catches partial loads and currencies that are configured but never loaded."
+}
+
+WITH expected AS (
+  SELECT COUNT(*) AS currencies
+  FROM ${ref("dim_currency")}
+)
+
+SELECT
+  f.rate_date,
+  COUNT(*) AS rows_loaded,
+  ANY_VALUE(e.currencies) AS rows_expected
+FROM ${ref("fct_fx_rate_daily")} AS f
+CROSS JOIN expected AS e
+GROUP BY f.rate_date
+HAVING COUNT(*) != ANY_VALUE(e.currencies)

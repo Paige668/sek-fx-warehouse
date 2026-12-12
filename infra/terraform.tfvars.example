@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id      = "your-project-id"
+operator_member = "user:you@example.com" # the Google account you use with gcloud
+
+# Once the GitHub repository exists (and only then), connect Dataform to it:
+# github_repo_url = "https://github.com/<your-user>/sek-fx-warehouse.git"
+# ...and pass the token for that one apply:  TF_VAR_github_token=github_pat_... terraform apply

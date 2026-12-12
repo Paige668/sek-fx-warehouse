@@ -1,0 +1,34 @@
+config {
+  type: "view",
+  schema: "staging",
+  description: "Typed, renamed and de-duplicated Riksbank rates. Grain: one row per currency per bank day.",
+  columns: {
+    rate_date: "Date of the published rate (a Swedish bank day).",
+    series_id: "Riksbank series id, upper case.",
+    currency_code: "ISO 4217 code taken from the series id (SEKEURPMI -> EUR).",
+    sek_per_unit: "SEK per 1 unit of the currency (NUMERIC: exact decimals).",
+    fetched_at: "When Airflow fetched the rate (UTC)."
+  },
+  assertions: {
+    uniqueKey: ["rate_date", "currency_code"],
+    // SAFE_CAST below returns NULL for text that isn't a number; this check turns that into a
+    // loud failure instead of a silently missing rate.
+    nonNull: ["rate_date", "series_id", "currency_code", "sek_per_unit"],
+    rowConditions: ["sek_per_unit > 0"]
+  }
+}
+
+SELECT
+  rate_date,
+  UPPER(series_id) AS series_id,
+  SUBSTR(UPPER(series_id), 4, 3) AS currency_code,
+  SAFE_CAST(value AS NUMERIC) AS sek_per_unit,
+  fetched_at
+FROM ${ref("fx_observations")}
+WHERE rate_date >= DATE '${dataform.projectConfig.vars.historyStartDate}'
+-- Airflow overwrites one raw partition per day, so duplicates shouldn't exist. This is a cheap
+-- safety net in case a day is ever loaded twice: keep the most recently fetched row.
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY rate_date, UPPER(series_id)
+  ORDER BY fetched_at DESC
+) = 1

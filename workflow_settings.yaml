@@ -1,0 +1,23 @@
+# Dataform project settings.
+#
+# Google Cloud Dataform requires this file at the root of the Git repository. That is why the
+# Dataform project (this file, definitions/ and includes/) lives at the repo root instead of in
+# a dataform/ folder. Dataform only reads definitions/ and includes/; the other folders are
+# ignored by it.
+
+# Placeholder on purpose: the same code can be deployed to any project. The real project id
+# is injected at compile time: by Airflow (code_compilation_config.default_database) and by
+# Terraform's workspace_compilation_overrides for runs started in the Dataform UI.
+defaultProject: your-gcp-project-id
+defaultLocation: europe-north1 # must match the BigQuery datasets' location
+defaultDataset: staging
+defaultAssertionDataset: assertions # created by Terraform; Dataform can't create datasets
+dataformCoreVersion: 3.0.71
+
+vars:
+  historyStartDate: "2025-01-01"
+  # Calendar days. 5 covers a weekend plus the longest Swedish holiday runs (Easter,
+  # Christmas, New Year), so the check doesn't fire on normal holidays.
+  freshnessMaxDays: "5"
+  # How many days before the newest loaded date the incremental fact table re-processes.
+  incrementalLookbackDays: "14"

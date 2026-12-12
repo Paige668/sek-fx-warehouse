@@ -1,0 +1,44 @@
+config {
+  type: "table",
+  schema: "marts",
+  description: "Currency dimension: one row per currency the pipeline loads. Names come from includes/currencies.js; first/last dates are derived from the data.",
+  columns: {
+    currency_code: "ISO 4217 code, e.g. EUR. Key of this dimension.",
+    currency_name: "English name of the currency.",
+    series_id: "Riksbank series id, e.g. SEKEURPMI.",
+    first_rate_date: "First date with a loaded rate.",
+    last_rate_date: "Most recent date with a loaded rate.",
+    bank_days_loaded: "Number of days with a loaded rate."
+  },
+  assertions: {
+    uniqueKey: ["currency_code"],
+    nonNull: ["currency_code", "currency_name", "series_id"]
+  }
+}
+
+WITH currencies AS (
+  SELECT *
+  FROM UNNEST([
+    ${currencies.sqlStructs()}
+  ])
+),
+
+coverage AS (
+  SELECT
+    currency_code,
+    MIN(rate_date) AS first_rate_date,
+    MAX(rate_date) AS last_rate_date,
+    COUNT(*) AS bank_days_loaded
+  FROM ${ref("stg_fx_rates")}
+  GROUP BY currency_code
+)
+
+SELECT
+  c.currency_code,
+  c.currency_name,
+  c.series_id,
+  cov.first_rate_date,
+  cov.last_rate_date,
+  cov.bank_days_loaded
+FROM currencies AS c
+LEFT JOIN coverage AS cov USING (currency_code)

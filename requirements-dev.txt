@@ -1,0 +1,6 @@
+# Local development and CI for fx/ and tests/ (Python 3.12+; CI and the Airflow image use 3.13).
+# Airflow itself is not listed: it runs in Docker from the apache/airflow:3.3.2 image.
+requests==2.34.2  # same version as in the apache/airflow:3.3.2 image
+pytest==9.2.0
+responses==0.26.3
+ruff==0.17.6

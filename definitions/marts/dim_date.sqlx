@@ -1,0 +1,51 @@
+config {
+  type: "table",
+  schema: "marts",
+  description: "Date dimension from the history start date to one year ahead. has_fx_rates marks the days on which rates were published (Swedish bank days) and loaded.",
+  columns: {
+    date_day: "Calendar date. Key of this dimension.",
+    year: "Calendar year.",
+    quarter: "Calendar quarter (1-4).",
+    month: "Month number (1-12).",
+    month_name: "Month name, e.g. January.",
+    iso_year: "ISO 8601 week-numbering year.",
+    iso_week: "ISO 8601 week number (Swedish week numbers).",
+    iso_day_of_week: "1 = Monday ... 7 = Sunday.",
+    day_name: "Weekday name, e.g. Monday.",
+    is_weekend: "Saturday or Sunday.",
+    has_fx_rates: "Rates exist for this date. False for weekends, Swedish holidays and future dates."
+  },
+  assertions: {
+    uniqueKey: ["date_day"],
+    nonNull: ["date_day"]
+  }
+}
+
+WITH days AS (
+  SELECT date_day
+  FROM UNNEST(GENERATE_DATE_ARRAY(
+    DATE '${dataform.projectConfig.vars.historyStartDate}',
+    DATE_ADD(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 YEAR)
+  )) AS date_day
+),
+
+rate_days AS (
+  SELECT DISTINCT rate_date
+  FROM ${ref("stg_fx_rates")}
+)
+
+SELECT
+  d.date_day,
+  EXTRACT(YEAR FROM d.date_day) AS year,
+  EXTRACT(QUARTER FROM d.date_day) AS quarter,
+  EXTRACT(MONTH FROM d.date_day) AS month,
+  FORMAT_DATE('%B', d.date_day) AS month_name,
+  EXTRACT(ISOYEAR FROM d.date_day) AS iso_year,
+  EXTRACT(ISOWEEK FROM d.date_day) AS iso_week,
+  -- BigQuery's DAYOFWEEK starts on Sunday (=1); %u gives the ISO number with Monday = 1.
+  CAST(FORMAT_DATE('%u', d.date_day) AS INT64) AS iso_day_of_week,
+  FORMAT_DATE('%A', d.date_day) AS day_name,
+  FORMAT_DATE('%u', d.date_day) IN ('6', '7') AS is_weekend,
+  r.rate_date IS NOT NULL AS has_fx_rates
+FROM days AS d
+LEFT JOIN rate_days AS r ON r.rate_date = d.date_day

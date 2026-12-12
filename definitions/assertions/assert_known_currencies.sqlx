@@ -1,0 +1,11 @@
+config {
+  type: "assertion",
+  description: "Every currency that arrives in the data is described in dim_currency, so the Python series list (fx/riksbank.py) and includes/currencies.js can't drift apart silently."
+}
+
+SELECT DISTINCT
+  s.currency_code,
+  s.series_id
+FROM ${ref("stg_fx_rates")} AS s
+LEFT JOIN ${ref("dim_currency")} AS d USING (currency_code)
+WHERE d.currency_code IS NULL

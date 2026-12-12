@@ -1,0 +1,12 @@
+config {
+  type: "declaration",
+  schema: "raw",
+  name: "fx_observations",
+  description: "Daily SEK exchange rates as delivered by the Riksbank SWEA API (group 130), loaded by Airflow. One partition per bank day, overwritten on re-runs. Source: Sveriges Riksbank.",
+  columns: {
+    rate_date: "Date of the published rate (a Swedish bank day).",
+    series_id: "Riksbank series id, e.g. SEKEURPMI.",
+    value: "SEK per 1 unit of the foreign currency, exactly as published (text).",
+    fetched_at: "When Airflow fetched the rate (UTC)."
+  }
+}

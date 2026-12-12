@@ -1,0 +1,13 @@
+config {
+  type: "assertion",
+  description: "The newest rate in the fact table is at most freshnessMaxDays calendar days old (5 = a weekend plus the longest Swedish holiday runs). An assertion passes when its query returns no rows."
+}
+
+SELECT
+  MAX(rate_date) AS latest_rate_date,
+  DATE_DIFF(CURRENT_DATE('Europe/Stockholm'), MAX(rate_date), DAY) AS days_old
+FROM ${ref("fct_fx_rate_daily")}
+HAVING
+  MAX(rate_date) IS NULL
+  OR DATE_DIFF(CURRENT_DATE('Europe/Stockholm'), MAX(rate_date), DAY)
+     > ${dataform.projectConfig.vars.freshnessMaxDays}

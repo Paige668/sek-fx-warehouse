@@ -1,0 +1,29 @@
+# Tool configuration only; the Python code is not packaged (Airflow mounts fx/ into its image).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]  # so tests can `import fx`
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"  # the apache/airflow:3.3.2 image runs Python 3.13
+extend-exclude = ["airflow/logs"]
+
+[tool.ruff.lint]
+select = [
+  "E",    # pycodestyle errors
+  "W",    # pycodestyle warnings
+  "F",    # pyflakes
+  "I",    # import sorting
+  "B",    # bugbear: likely bugs
+  "UP",   # pyupgrade: modern syntax
+  "SIM",  # simplifications
+  "RUF",  # ruff-specific checks
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fx"]
+# The repo has an airflow/ folder (compose file + DAGs); make sure `import airflow` is still
+# sorted as the third-party package it really is.
+known-third-party = ["airflow"]

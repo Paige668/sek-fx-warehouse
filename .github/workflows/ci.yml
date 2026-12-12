@@ -1,0 +1,76 @@
+# Checks on every pull request (and on main). None of them logs in to GCP: they catch
+# mistakes before anything is deployed. `terraform apply` is run by hand, after review.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (ruff + pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13" # same as the apache/airflow:3.3.2 image
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  terraform:
+    name: Terraform (fmt + validate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.2"
+      - run: terraform fmt -check -recursive -diff infra
+      # -backend=false: validate the code without touching the real state bucket.
+      - name: Validate bootstrap stack
+        working-directory: infra/bootstrap
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: Validate main stack
+        working-directory: infra
+        run: terraform init -backend=false -input=false && terraform validate
+
+  dataform:
+    name: Dataform (compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # Compiles every SQLX file and resolves every ref(): catches SQLX syntax errors,
+      # missing references and dependency cycles.
+      - run: npx --yes @dataform/cli@3.0.71 compile
+
+  airflow-dag:
+    name: Airflow DAG (import + structure)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # Same Airflow and provider versions as the Docker image, pinned by Airflow's own
+      # constraints file so pip resolves exactly the tested set of dependencies.
+      - run: >
+          pip install "apache-airflow[google]==3.3.2" pytest
+          --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.3.2/constraints-3.13.txt
+      - run: pytest tests/test_dag_integrity.py
