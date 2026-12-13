@@ -49,7 +49,7 @@ Each weekday at 17:30 Stockholm time (the Riksbank publishes around 16:15), the
 2. **has_rates**: on Swedish holidays the remaining tasks are *skipped*, not failed.
 3. **load_raw**: loads the file into that day's partition `raw.fx_observations$YYYYMMDD`,
    replacing whatever was there, so re-running a day never creates duplicates.
-4. **latest_only**: during catch-up (backfill) only the newest run builds the marts.
+4. **latest_only**: during an explicit backfill only the newest run builds the marts.
 5. **dataform_compile → dataform_run**: Dataform compiles this repo's `main` branch and builds
    `staging` and `marts`, then runs the data quality assertions.
 6. **check_marts**: confirms the day's rates reached the fact table, one row per currency.
@@ -81,8 +81,9 @@ The short version (reasons and trade-offs in [docs/decisions.md](docs/decisions.
 - **No key files.** Two least-privilege service accounts. The local Airflow impersonates its
   account with short-lived tokens; the GitHub token reaches Secret Manager through a Terraform
   write-only argument and is never stored in the Terraform state.
-- **Catch-up without waste.** `catchup=True` backfills history 3 days at a time;
-  `LatestOnlyOperator` keeps old runs from rebuilding the marts; the incremental model
+- **Controlled backfills without waste.** Automatic catch-up is off so starting a laptop never
+  queues hundreds of runs unexpectedly. An explicit backfill processes history 3 days at a time;
+  `LatestOnlyOperator` keeps old runs from rebuilding the marts, and the incremental model
   re-processes a 14-day window so out-of-order days are still merged.
 - **Local Airflow, not Cloud Composer.** Composer's smallest environment costs hundreds of
   dollars a month; the DAG would run there almost unchanged.
@@ -168,8 +169,9 @@ docker compose up airflow-init
 docker compose up -d
 ```
 
-Open <http://localhost:8080>, then unpause `fx_daily`. Airflow then catches up on every weekday
-since 2025-01-01 (3 runs in parallel); the newest run builds the marts.
+Open <http://localhost:8080>, then unpause `fx_daily`. Automatic catch-up is disabled: normal
+weekday runs start from the latest schedule, while historical dates are loaded with the explicit
+backfill command below (at most 3 runs in parallel).
 
 ### Checks (the same ones CI runs)
 

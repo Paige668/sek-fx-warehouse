@@ -50,10 +50,10 @@ def test_tasks_run_in_the_intended_order(dag_module):
         assert dag.get_task(downstream).upstream_task_ids == {upstream}
 
 
-def test_schedule_backfills_history_a_few_days_at_a_time(dag_module):
+def test_schedule_requires_an_explicit_backfill(dag_module):
     dag = dag_module.dag
     assert type(dag.timetable).__name__ == "CronTriggerTimetable"
-    assert dag.catchup is True
+    assert dag.catchup is False
     assert dag.max_active_runs == 3
 
 
@@ -81,6 +81,8 @@ def test_raw_load_overwrites_a_single_partition(dag_module):
     assert load.write_disposition == "WRITE_TRUNCATE"
     assert load.create_disposition == "CREATE_NEVER"
     assert load.destination_project_dataset_table.startswith("test-project.raw.fx_observations$")
+    assert load.time_partitioning == {"type": "DAY", "field": "rate_date"}
+    assert load.cluster_fields == ["series_id"]
 
 
 @pytest.mark.parametrize(

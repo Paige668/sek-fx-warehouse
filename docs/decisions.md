@@ -22,9 +22,11 @@ hundreds of dollars a month even when idle. A laptop costs nothing. The DAG uses
 and Google provider operators, so it would run on Composer almost unchanged (drop
 `impersonation_chain`, let the environment's service account run it).
 
-**Trade-off.** Runs only while the laptop is on. `catchup=True` fills the gaps once it's back,
-which also demonstrates that runs are idempotent. `LocalExecutor` (tasks as processes of the
-scheduler) replaces Celery + Redis: fewer containers, less memory, enough for one DAG.
+**Trade-off.** Runs only while the laptop is on. Automatic catch-up is disabled so restarting
+the laptop cannot unexpectedly queue hundreds of runs; missed dates are loaded with an explicit,
+bounded backfill, which also demonstrates that runs are idempotent. `LocalExecutor` (tasks as
+processes of the scheduler) replaces Celery + Redis: fewer containers, less memory, enough for
+one DAG.
 
 **Version.** Airflow 3.3.2, the latest patch of the previous minor version; 3.4.0 was only two
 weeks old when the project started.
@@ -79,13 +81,15 @@ or `MERGE`. Both cost more and are harder to reason about than overwriting a par
 ## 6. Schedule semantics
 
 **Decision.** `CronTriggerTimetable("30 17 * * 1-5", timezone="Europe/Stockholm")`,
-`start_date` 2025-01-01, `catchup=True`, `max_active_runs=3`.
+`start_date` 2025-01-01, `catchup=False`, `max_active_runs=3`. Historical ranges use an explicit
+backfill command.
 
 **Why.** With a trigger timetable the run for Tuesday starts on Tuesday at 17:30 and its
 logical date is Tuesday. With the older data-interval timetable (Airflow 2's default for cron
 strings) Tuesday's run starts only at the *end* of its interval, Wednesday 17:30, and Friday's
 on Monday. The DAG derives the day to load from the logical date on the Stockholm calendar in
-one function (`rate_date_for`) that all tasks share.
+one function (`rate_date_for`) that all tasks share. Requiring an explicit backfill keeps local
+startup predictable while preserving the same historical-load behavior when requested.
 
 **Guardrails.** `max_consecutive_failed_dag_runs=5` pauses the DAG if, say, credentials are
 broken, instead of failing hundreds of backfill runs.

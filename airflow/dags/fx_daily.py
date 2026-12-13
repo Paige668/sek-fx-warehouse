@@ -10,8 +10,8 @@ Runs every weekday at 17:30 Stockholm time (the Riksbank publishes around 16:15)
    (not failed).
 3. **load_raw**: load the file into that day's partition, `raw.fx_observations$YYYYMMDD`,
    replacing whatever was there. Running a day twice gives the same table (idempotent).
-4. **latest_only**: when Airflow catches up on many past days, only the newest run builds
-   the marts; older runs stop after loading raw.
+4. **latest_only**: during an explicit historical backfill, only the newest run builds the
+   marts; older runs stop after loading raw.
 5. **dataform_compile** and **dataform_run**: build staging and marts in Dataform and run its
    data quality assertions.
 6. **check_marts**: the day's rates reached the fact table, one row per currency.
@@ -166,9 +166,9 @@ with DAG(
     # handled inside fetch_to_gcs (Riksbank calendar), not in the cron expression.
     schedule=CronTriggerTimetable("30 17 * * 1-5", timezone=LOCAL_TZ),
     start_date=pendulum.datetime(2025, 1, 1, tz=LOCAL_TZ),
-    # catchup=True: Airflow creates a run for every missed weekday since start_date. That is
-    # how the history gets backfilled, and how days are filled in after the laptop was off.
-    catchup=True,
+    # Keep automatic catchup off so starting local Airflow does not enqueue the full history.
+    # Historical dates are loaded explicitly with the documented backfill command.
+    catchup=False,
     # At most 3 days in parallel: fast enough for the backfill, gentle on the Riksbank API.
     max_active_runs=3,
     # If credentials or config are broken, stop after 5 failed runs instead of failing
@@ -206,7 +206,12 @@ with DAG(
         write_disposition="WRITE_TRUNCATE",
         # Terraform owns the table and its schema: never create it, never infer a schema.
         create_disposition="CREATE_NEVER",
-        autodetect=None,  # None = use the existing table's schema
+        autodetect=None,
+        # Match the Terraform-owned table definition. The partition decorator still limits
+        # WRITE_TRUNCATE to this run's date; these settings tell BigQuery that the existing
+        # table is column-partitioned and clustered rather than ingestion-time partitioned.
+        time_partitioning={"type": "DAY", "field": "rate_date"},
+        cluster_fields=["series_id"],
         location=REGION,
         impersonation_chain=AIRFLOW_SA,
         execution_timeout=timedelta(minutes=15),
