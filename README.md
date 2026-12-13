@@ -10,6 +10,26 @@ Personal learning project, November–December 2026.
 > transactions. Derived figures in this project (such as daily % changes) are own calculations
 > based on Riksbank data.
 
+## Project results
+
+The production backfill and end-to-end validation completed successfully:
+
+- 4,890 exchange-rate observations across 489 Swedish bank days
+- 10 currencies loaded from 2 January 2025 through 11 December 2026
+- 507 historical Airflow DAG runs completed successfully
+- Raw and mart row counts, date ranges, and currency coverage reconciled exactly
+- All 11 Dataform data quality assertions passed
+- GitHub Actions validates Python, Terraform, Dataform, and the Airflow DAG
+
+## Dashboard
+
+The Looker Studio report provides an interactive currency selector, date controls, a rate trend,
+period summary statistics, and daily record-level detail.
+
+![SEK exchange-rate trends in Looker Studio](docs/images/dashboard-trends.png)
+
+![SEK exchange-rate details in Looker Studio](docs/images/dashboard-rate-details.png)
+
 ## Architecture
 
 ```mermaid
@@ -104,7 +124,7 @@ The short version (reasons and trade-offs in [docs/decisions.md](docs/decisions.
 │   ├── bootstrap/              # one-time: bucket for Terraform state
 │   └── *.tf                    # APIs, bucket, datasets, raw table, IAM, secret, Dataform
 ├── .github/workflows/ci.yml    # checks on every pull request
-└── docs/                       # decisions.md, costs.md
+└── docs/                       # decisions, costs, progress, and dashboard images
 ```
 
 ## Running it
