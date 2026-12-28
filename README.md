@@ -4,6 +4,9 @@ A daily batch pipeline that loads the Riksbank's exchange rates for the Swedish 
 10 currencies into BigQuery and models them for BI. All infrastructure is Terraform; Airflow
 orchestrates; Dataform transforms and tests the data.
 
+The same models are also written in dbt, with matching results:
+[sek-fx-dbt](https://github.com/Paige668/sek-fx-dbt).
+
 Personal learning project, November–December 2026.
 
 > **Source: Sveriges Riksbank.** The rates are indicative only and must not be used for
